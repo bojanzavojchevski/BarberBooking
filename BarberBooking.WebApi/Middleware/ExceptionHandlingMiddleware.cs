@@ -8,8 +8,15 @@ namespace BarberBooking.WebApi.Middleware;
 public sealed class ExceptionHandlingMiddleware
 {
     private readonly RequestDelegate _next;
+    private readonly ILogger<ExceptionHandlingMiddleware> _logger;
 
-    public ExceptionHandlingMiddleware(RequestDelegate next) => _next = next;
+    public ExceptionHandlingMiddleware(
+        RequestDelegate next,
+        ILogger<ExceptionHandlingMiddleware> logger)
+    {
+        _next = next;
+        _logger = logger;
+    }
 
     public async Task Invoke(HttpContext context)
     {
@@ -21,13 +28,17 @@ public sealed class ExceptionHandlingMiddleware
         {
             context.Response.StatusCode = ex.StatusCode;
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(JsonSerializer.Serialize(new { error = ex.Code }));
+
+            await context.Response.WriteAsync(
+                JsonSerializer.Serialize(new { error = ex.Code }));
         }
         catch (DomainException)
         {
             context.Response.StatusCode = 400;
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync("{\"error\":\"invalid_booking\"}");
+
+            await context.Response.WriteAsync(
+                "{\"error\":\"invalid_booking\"}");
         }
         catch (UnauthorizedAccessException)
         {
@@ -43,10 +54,16 @@ public sealed class ExceptionHandlingMiddleware
                 detail = "Unauthorized"
             };
 
-            await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
+            await context.Response.WriteAsync(
+                JsonSerializer.Serialize(payload));
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogError(
+                ex,
+                "Unhandled exception. TraceId: {TraceId}",
+                context.TraceIdentifier);
+
             context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
             context.Response.ContentType = "application/problem+json";
 
@@ -59,7 +76,8 @@ public sealed class ExceptionHandlingMiddleware
                 detail = "An unexpected error occurred."
             };
 
-            await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
+            await context.Response.WriteAsync(
+                JsonSerializer.Serialize(payload));
         }
     }
 }
