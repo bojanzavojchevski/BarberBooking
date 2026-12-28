@@ -1,806 +1,264 @@
 # BarberBooking
 
-BarberBooking is a web application for managing a barber shop.
+BarberBooking is a full-stack web application that simplifies appointment booking for barbershops and their customers.
 
-The application allows users to view the barber shop, its available services, and its barbers. The owner can authenticate and manage shop data, services, and barbers through the backend API.
+Customers can discover barbershops, browse services, select a barber and book an available appointment. Shop owners can manage their services, barbers, working hours and appointments through a dedicated dashboard.
 
-The project uses a three-service architecture consisting of:
+## Features
 
-- React frontend
-- ASP.NET Core Web API backend
-- PostgreSQL database
+### Customers
 
-The application is containerized with Docker, orchestrated locally with Docker Compose, built and tested through GitHub Actions, published to Docker Hub, and deployed to Kubernetes.
+- Account registration and authentication
+- Barbershop discovery and search
+- Service and barber selection
+- Dynamic appointment availability
+- Appointment booking and cancellation
+- Personal booking history
 
----
+### Shop Owners
+
+- Shop management
+- Service management, including pricing and duration
+- Barber management
+- Weekly working schedules
+- Time-off management
+- Appointment overview and cancellation
+
+### Backend Engineering
+
+- Onion Architecture
+- RESTful API
+- JWT authentication and refresh token rotation
+- Role-based authorization
+- Owner-scoped resource access
+- Database-level prevention of overlapping appointments
+- Time zone-aware appointment scheduling
+- Rate limiting
+- Structured logging and exception handling
+- Automated integration testing
+
+## Technology Stack
+
+| Area | Technologies |
+|---|---|
+| Backend | C#, .NET 9, ASP.NET Core Web API |
+| Frontend | React, JavaScript, Vite, CSS |
+| Database | PostgreSQL, Entity Framework Core |
+| Authentication | ASP.NET Core Identity, JWT, Refresh Tokens |
+| Testing | xUnit, Testcontainers |
+| DevOps | Docker, Docker Compose, GitHub Actions, Kubernetes |
+| API Documentation | Swagger / OpenAPI |
+| Logging | Serilog |
 
 ## Architecture
 
-### Application Architecture
+The application consists of three main services:
 
 ```text
-React Frontend
-      |
-      | HTTP / API requests
-      v
+Browser
+   |
+   v
+React / Nginx
+   |
+   | REST API
+   v
 ASP.NET Core Web API
-      |
-      | Entity Framework Core
-      v
-PostgreSQL Database
+   |
+   | Entity Framework Core
+   v
+PostgreSQL
 ```
 
-The frontend provides the user interface and communicates with the backend through HTTP API requests.
-
-The ASP.NET Core Web API contains the application and business logic and communicates with PostgreSQL for persistent storage.
-
-PostgreSQL stores application data including shop, service, barber, authentication, and related information.
-
----
-
-## Technologies
-
-### Backend
-
-- .NET 9
-- ASP.NET Core Web API
-- Entity Framework Core
-- ASP.NET Core Identity
-- JWT authentication
-- PostgreSQL
-- Swagger / OpenAPI
-- Serilog
-- ASP.NET Core Health Checks
-
-### Frontend
-
-- React
-- Vite
-- JavaScript
-- HTML
-- CSS
-- Nginx
-
-### Testing
-
-- xUnit
-- ASP.NET Core integration testing
-- Testcontainers
-- PostgreSQL test containers
-
-### DevOps
-
-- Git
-- GitHub
-- GitHub Actions
-- Docker
-- Docker Compose
-- Docker Hub
-- Kubernetes
-- ingress-nginx
-
----
+The backend follows Onion Architecture, separating domain logic, application use cases, infrastructure implementations and API endpoints.
 
 ## Project Structure
 
 ```text
 BarberBooking/
-│
 ├── BarberBooking.Domain/
 ├── BarberBooking.Application/
 ├── BarberBooking.Infrastructure/
 ├── BarberBooking.WebApi/
 ├── BarberBooking.IntegrationTests/
-│
 ├── barberbooking-frontend/
-│
 ├── docs/
-│
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-│
 ├── k8s/
-│   ├── namespace.yaml
-│   ├── configmap.yaml
-│   ├── secret.example.yaml
-│   ├── postgres-statefulset.yaml
-│   ├── postgres-service.yaml
-│   ├── api-deployment.yaml
-│   ├── api-service.yaml
-│   ├── frontend-deployment.yaml
-│   ├── frontend-service.yaml
-│   ├── ingress-nginx-controller.yaml
-│   └── ingress.yaml
-│
+├── .github/workflows/
 ├── docker-compose.yml
-├── BarberBooking.sln
-└── README.md
+└── BarberBooking.sln
 ```
 
-The backend follows a layered architecture:
+- **Domain:** Core entities and business rules.
+- **Application:** Use cases, DTOs, interfaces and application abstractions.
+- **Infrastructure:** Database access, authentication and service implementations.
+- **WebApi:** HTTP controllers, middleware and dependency configuration.
+- **IntegrationTests:** Automated tests using a real PostgreSQL instance.
+- **Frontend:** React-based customer and owner interfaces.
 
-- `BarberBooking.Domain` contains the core domain entities and business rules.
-- `BarberBooking.Application` contains application use cases and abstractions.
-- `BarberBooking.Infrastructure` contains database, authentication, and infrastructure implementations.
-- `BarberBooking.WebApi` exposes the HTTP API.
-- `BarberBooking.IntegrationTests` contains integration tests for the backend.
-- `barberbooking-frontend` contains the React frontend.
+## Appointment Scheduling
 
----
+Appointment availability is calculated dynamically based on:
 
-# Running the Application Locally
+- The barber's weekly working hours
+- The selected service duration
+- Existing confirmed appointments
+- Scheduled time off
+- Booking time restrictions
 
-## Prerequisites
+Available start times are generated in 15-minute intervals.
 
-Install:
+Appointments are stored in UTC, while customers select and view appointment times in the configured local time zone (`Europe/Skopje`).
 
-- .NET 9 SDK
-- Node.js and npm
-- PostgreSQL
+### Preventing Double Bookings
+
+Checking availability before saving an appointment is not sufficient when multiple customers attempt to book simultaneously.
+
+BarberBooking uses a PostgreSQL exclusion constraint to prevent overlapping confirmed appointments for the same barber at the database level.
+
+If conflicting requests occur, one booking can succeed while the conflicting request receives an HTTP `409 Conflict` response.
+
+An integration test verifies this concurrent booking scenario.
+
+## Running Locally
+
+### Prerequisites
+
 - Git
-- Docker Desktop
+- Docker Desktop with Docker Compose
 
----
+The .NET 9 SDK is required when building or running tests outside Docker.
 
-## 1. Configure PostgreSQL
+### 1. Clone the repository
 
-Create a PostgreSQL database for BarberBooking.
-
-The local database connection string should be stored using .NET User Secrets instead of being committed to the repository.
-
-From the `BarberBooking.WebApi` directory:
-
-```powershell
-dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=BarberBookingDb;Username=postgres;Password=<YOUR_PASSWORD>"
+```bash
+git clone https://github.com/bojanzavojchevski/BarberBooking.git
+cd BarberBooking
 ```
 
----
+### 2. Configure environment variables
 
-## 2. Configure Authentication Secrets
-
-The JWT signing key and refresh-token pepper should also be stored using .NET User Secrets.
-
-```powershell
-dotnet user-secrets set "Jwt:SigningKey" "<YOUR_JWT_SIGNING_KEY>"
-dotnet user-secrets set "RefreshTokens:Pepper" "<YOUR_REFRESH_TOKEN_PEPPER>"
-```
-
-Real secrets must never be committed to Git.
-
----
-
-## 3. Restore and Build the Backend
-
-From the repository root:
-
-```powershell
-dotnet restore
-dotnet build
-```
-
----
-
-## 4. Run Tests
-
-```powershell
-dotnet test
-```
-
-Integration tests use Testcontainers, so Docker must be running when executing them.
-
----
-
-## 5. Run the Backend
-
-```powershell
-dotnet run --project BarberBooking.WebApi
-```
-
-During local development, the API is available at:
-
-```text
-https://localhost:7099
-```
-
-Swagger:
-
-```text
-https://localhost:7099/swagger
-```
-
----
-
-## 6. Run the Frontend
-
-Open another terminal:
-
-```powershell
-cd barberbooking-frontend
-npm install
-npm run dev
-```
-
-The frontend is available at:
-
-```text
-http://localhost:5173
-```
-
-During development, Vite proxies `/api` requests to the ASP.NET Core backend.
-
----
-
-# Docker
-
-Both application components have their own Docker images.
-
-## Backend Image
-
-The backend uses a multi-stage Dockerfile that:
-
-1. Uses the .NET SDK image to restore and build the application.
-2. Publishes the ASP.NET Core application.
-3. Copies the published output into the smaller ASP.NET Core runtime image.
-4. Runs the API on port `8080`.
-
-Docker Hub image:
-
-```text
-freak4y/barberbooking-api
-```
-
-## Frontend Image
-
-The frontend Dockerfile:
-
-1. Uses Node.js to install dependencies.
-2. Builds the React/Vite production application.
-3. Copies the production build into an Nginx image.
-4. Serves the frontend through Nginx on port `80`.
-
-Docker Hub image:
-
-```text
-freak4y/barberbooking-frontend
-```
-
-The CI pipeline publishes both `latest` and commit-specific image tags.
-
----
-
-# Docker Compose
-
-Docker Compose starts the complete application as three containers:
-
-```text
-frontend
-   |
-   v
-backend
-   |
-   v
-postgres
-```
-
-The services communicate through the Docker Compose network using service names rather than `localhost`.
-
-The backend connects to PostgreSQL using:
-
-```text
-postgres:5432
-```
-
-and the frontend communicates with the backend through `/api`.
-
-PostgreSQL uses a Docker volume so database data survives container recreation.
-
-## Configure Docker Compose Secrets
-
-Create a local file named:
-
-```text
-.env.compose
-```
-
-Example:
+Create a `.env.compose` file in the repository root:
 
 ```env
-POSTGRES_PASSWORD=<YOUR_POSTGRES_PASSWORD>
-JWT_SIGNING_KEY=<YOUR_JWT_SIGNING_KEY>
-REFRESH_TOKEN_PEPPER=<YOUR_REFRESH_TOKEN_PEPPER>
+POSTGRES_PASSWORD=REPLACE_WITH_DATABASE_PASSWORD
+JWT_SIGNING_KEY=REPLACE_WITH_LONG_RANDOM_SIGNING_KEY
+REFRESH_TOKEN_PEPPER=REPLACE_WITH_RANDOM_PEPPER
+DEV_SEED_KEY=REPLACE_WITH_RANDOM_DEV_SEED_KEY
 ```
 
-`.env.compose` is ignored by Git and must not be committed.
+Replace all placeholders with your own development secrets. Use a sufficiently long, randomly generated JWT signing key.
 
-## Start the Application
+The `.env.compose` file is ignored by Git and must not be committed.
 
-From the repository root:
+### 3. Start the application
 
-```powershell
-docker compose --env-file .env.compose up --build
+```bash
+docker compose --env-file .env.compose up -d --build
 ```
 
-The services are available at:
+Docker Compose builds and starts the frontend, backend and PostgreSQL services. Database migrations and application role initialization are performed during backend startup.
+
+### 4. Access the application
+
+| Service | Address |
+|---|---|
+| Frontend | http://localhost:3000 |
+| Backend API | http://localhost:8080 |
+| Swagger | http://localhost:8080/swagger |
+| Readiness check | http://localhost:8080/health/ready |
+| PostgreSQL | localhost:5433 |
+
+### 5. Configure a demo shop
+
+On a fresh database, provision an owner account using the development-only endpoint:
 
 ```text
-Frontend:   http://localhost:3000
-Backend:    http://localhost:8080
-PostgreSQL: localhost:5433
+POST /api/dev/seed/owner
 ```
 
-Stop the application with:
+Provide the configured development seed key through the `X-Dev-Seed-Key` request header, together with an email and a password that satisfies the application's password requirements.
 
-```powershell
-docker compose down
+This can be done through Swagger.
+
+After creating the owner account:
+
+1. Sign in through the frontend.
+2. Create a shop from the owner dashboard.
+3. Add services and barbers.
+4. Configure barber working hours.
+5. Register a separate customer account.
+6. Discover the shop and book an appointment.
+
+The owner provisioning endpoint is restricted to the Development environment and requires the configured seed key.
+
+### Stop the application
+
+```bash
+docker compose --env-file .env.compose down
 ```
 
-The PostgreSQL volume remains unless it is explicitly deleted.
+PostgreSQL data persists in a named Docker volume.
 
----
+## Testing
 
-# Continuous Integration with GitHub Actions
+With Docker running, execute:
 
-The project contains a GitHub Actions CI workflow.
-
-A push to the repository triggers the pipeline.
-
-```text
-git push
-   |
-   v
-GitHub Actions
-   |
-   v
-Restore dependencies
-   |
-   v
-Build
-   |
-   v
-Run tests
-   |
-   v
-Check formatting
-   |
-   v
-Build Docker images
-   |
-   v
-Push images to Docker Hub
-```
-
-The workflow contains separate build/test and Docker jobs.
-
-Docker Hub authentication is performed using GitHub Secrets. Docker Hub credentials are never hardcoded in the workflow file.
-
-The pipeline publishes:
-
-```text
-freak4y/barberbooking-api:latest
-freak4y/barberbooking-api:<commit-sha>
-
-freak4y/barberbooking-frontend:latest
-freak4y/barberbooking-frontend:<commit-sha>
-```
-
-This ensures every successful pipeline can produce versioned application images.
-
----
-
-# Kubernetes
-
-The complete application can also run inside Kubernetes.
-
-The project was tested using Docker Desktop Kubernetes with the kind provisioning method.
-
-All application resources are deployed inside the:
-
-```text
-barber-booking
-```
-
-namespace.
-
-## Kubernetes Architecture
-
-```text
-                         Browser
-                            |
-                            v
-                    Ingress Controller
-                            |
-                     BarberBooking Ingress
-                      /             \ /api
-                     /               \
-                    v                 v
-             Frontend Service    Backend Service
-                    |                 |
-                    v                 v
-             Frontend Pod        Backend Pod
-              React/Nginx        ASP.NET Core
-                                      |
-                                      v
-                              PostgreSQL Service
-                                      |
-                                      v
-                              PostgreSQL StatefulSet
-                                      |
-                                      v
-                                  postgres-0
-                                      |
-                                      v
-                           PersistentVolumeClaim
-```
-
-Ingress provides one HTTP entry point for the application:
-
-```text
-/      -> frontend Service
-/api   -> backend Service
-```
-
----
-
-## Kubernetes Namespace
-
-All BarberBooking resources are isolated in:
-
-```text
-barber-booking
-```
-
-Create it with:
-
-```powershell
-kubectl apply -f .\k8s\namespace.yaml
-```
-
----
-
-## ConfigMap
-
-`k8s/configmap.yaml` contains non-sensitive application configuration, including:
-
-- ASP.NET Core environment
-- backend URL configuration
-- PostgreSQL host, port, and database name
-- JWT issuer and audience
-- access-token lifetime
-- refresh-token lifetime
-
-Apply it with:
-
-```powershell
-kubectl apply -f .\k8s\configmap.yaml
-```
-
----
-
-## Kubernetes Secrets
-
-Real Kubernetes credentials are stored locally in:
-
-```text
-k8s/secret.yaml
-```
-
-This file is ignored by Git.
-
-The repository instead contains:
-
-```text
-k8s/secret.example.yaml
-```
-
-Copy the example file:
-
-```powershell
-Copy-Item .\k8s\secret.example.yaml .\k8s\secret.yaml
-```
-
-Then replace the placeholder values in `secret.yaml` with your own local values.
-
-Apply the Secret:
-
-```powershell
-kubectl apply -f .\k8s\secret.yaml
-```
-
-The Secret contains sensitive values such as:
-
-- PostgreSQL username
-- PostgreSQL password
-- JWT signing key
-- refresh-token pepper
-
----
-
-## PostgreSQL
-
-PostgreSQL runs as a Kubernetes StatefulSet because it is a stateful workload.
-
-The StatefulSet uses a PersistentVolumeClaim so database files survive Pod recreation.
-
-Deploy PostgreSQL:
-
-```powershell
-kubectl apply -f .\k8s\postgres-service.yaml
-kubectl apply -f .\k8s\postgres-statefulset.yaml
-```
-
-The PostgreSQL Service provides the internal DNS name:
-
-```text
-postgres
-```
-
-The backend therefore connects to:
-
-```text
-postgres:5432
-```
-
----
-
-## Backend Deployment
-
-Deploy the ASP.NET Core API:
-
-```powershell
-kubectl apply -f .\k8s\api-deployment.yaml
-kubectl apply -f .\k8s\api-service.yaml
-```
-
-The Deployment uses:
-
-```text
-freak4y/barberbooking-api:latest
-```
-
-The API runs on port `8080`.
-
-It also contains Kubernetes health probes:
-
-```text
-Liveness:  /health/live
-Readiness: /health/ready
-```
-
-The backend Service is named:
-
-```text
-backend
-```
-
----
-
-## Frontend Deployment
-
-Deploy the React frontend:
-
-```powershell
-kubectl apply -f .\k8s\frontend-deployment.yaml
-kubectl apply -f .\k8s\frontend-service.yaml
-```
-
-The Deployment uses:
-
-```text
-freak4y/barberbooking-frontend:latest
-```
-
-The frontend container runs Nginx on port `80`.
-
----
-
-## Ingress
-
-An ingress-nginx controller is used to implement Kubernetes Ingress routing.
-
-Install the controller:
-
-```powershell
-kubectl apply -f .\k8s\ingress-nginx-controller.yaml
-```
-
-Verify it:
-
-```powershell
-kubectl get pods -n ingress-nginx
-kubectl get ingressclass
-```
-
-Then deploy the BarberBooking Ingress:
-
-```powershell
-kubectl apply -f .\k8s\ingress.yaml
-```
-
-The routes are:
-
-```text
-/      -> frontend:80
-/api   -> backend:8080
-```
-
----
-
-# Accessing the Application Through Kubernetes
-
-When using the local Docker Desktop Kubernetes cluster, the ingress-nginx LoadBalancer may remain in a pending state because no cloud load balancer exists.
-
-For local access, forward the Ingress Controller:
-
-```powershell
-kubectl port-forward service/ingress-nginx-controller 8082:80 -n ingress-nginx
-```
-
-Then open:
-
-```text
-http://localhost:8082
-```
-
-Requests to `/` are sent to the frontend, while requests beginning with `/api` are routed directly to the backend.
-
----
-
-# Kubernetes Verification
-
-Check all BarberBooking resources:
-
-```powershell
-kubectl get all -n barber-booking
-```
-
-Check the Ingress:
-
-```powershell
-kubectl get ingress -n barber-booking
-```
-
-Check persistent storage:
-
-```powershell
-kubectl get pvc -n barber-booking
-```
-
-Expected application workloads:
-
-```text
-backend      Running
-frontend     Running
-postgres-0   Running
-```
-
-Expected higher-level resources:
-
-```text
-Backend Deployment       Ready
-Frontend Deployment      Ready
-PostgreSQL StatefulSet   Ready
-PostgreSQL PVC           Bound
-BarberBooking Ingress    Present
-```
-
-Kubernetes automatically restores the desired state if an application Pod is deleted.
-
-For example, deleting the backend Pod causes the Deployment to create a replacement:
-
-```powershell
-kubectl delete pod -l app=backend -n barber-booking
-```
-
-PostgreSQL data remains available after its Pod is recreated because the database files are stored through the PersistentVolumeClaim.
-
----
-
-# Health Checks
-
-The backend exposes:
-
-```text
-/health/live
-/health/ready
-```
-
-`/health/live` is used by the Kubernetes liveness probe to determine whether the application process is alive.
-
-`/health/ready` is used by the readiness probe to determine whether the application is ready to receive traffic.
-
----
-
-# Current Functionality
-
-The application supports:
-
-- Viewing barber shop information
-- Viewing available services
-- Viewing barbers
-- Owner authentication using JWT
-- Owner shop management
-- Owner service management
-- Owner barber management
-- Refresh-token authentication flow
-- Backend health-check endpoints
-- Integration testing with PostgreSQL Testcontainers
-
----
-
-# Security
-
-Sensitive configuration is not stored in tracked application configuration files.
-
-Different environments use different mechanisms for sensitive values:
-
-```text
-Local development
-    -> .NET User Secrets
-
-Docker Compose
-    -> ignored local environment file
-
-GitHub Actions
-    -> GitHub Secrets
-
-Kubernetes
-    -> ignored secret.yaml / Kubernetes Secret
-```
-
-The repository contains `secret.example.yaml` only to document which Kubernetes Secret keys must be configured.
-
-Real passwords, JWT signing keys, refresh-token peppers, and Docker Hub credentials must never be committed to Git.
-
----
-
-# Important Commands
-
-Build and test:
-
-```powershell
-dotnet restore
-dotnet build
+```bash
 dotnet test
 ```
 
-Docker Compose:
+The integration tests use Testcontainers to create isolated PostgreSQL databases.
 
-```powershell
-docker compose --env-file .env.compose up --build
-docker compose down
-```
+Test coverage includes:
 
-Kubernetes:
+- Customer registration and validation
+- Duplicate account registration
+- Customer role assignment
+- Refresh token rotation and reuse detection
+- Public catalog behavior
+- Concurrent appointment booking
 
-```powershell
-kubectl get nodes
-kubectl get namespaces
-kubectl get all -n barber-booking
-kubectl get ingress -n barber-booking
-kubectl get pvc -n barber-booking
-```
+## Continuous Integration and Deployment
 
-View backend logs:
+GitHub Actions is configured to:
 
-```powershell
-kubectl logs deployment/backend -n barber-booking
-```
+- Restore dependencies
+- Build the backend
+- Run integration tests
+- Install frontend dependencies
+- Build the frontend
+- Verify .NET code formatting
+- Build and publish Docker images
 
-Inspect PostgreSQL:
+Kubernetes deployment manifests are available in the `k8s/` directory, including application deployments, services, PostgreSQL persistent storage and Ingress configuration.
 
-```powershell
-kubectl logs postgres-0 -n barber-booking
-```
+Docker Compose is the recommended way to run the application locally.
 
-Access the application through Ingress locally:
+## Security
 
-```powershell
-kubectl port-forward service/ingress-nginx-controller 8082:80 -n ingress-nginx
-```
+The application implements authentication, authorization, password validation, refresh token rotation, rate limiting and owner-scoped resource access.
 
----
+Sensitive configuration is supplied through environment variables, .NET User Secrets or deployment-specific secret management.
 
-# Documentation
+The provided Docker Compose configuration is intended for local development, rather than a production deployment.
 
-Development notes are available in the `docs/` directory.
+## Future Improvements
+
+- Appointment reminders and notifications
+- Appointment rescheduling
+- Improved owner dashboard and calendar views
+- Booking analytics
+- Expanded automated test coverage
+- Production deployment
+
+## Documentation
+
+Additional development notes and booking design documentation are available in the [docs](docs/) directory.
+
+## Author
+
+**Bojan Zavojchevski**
+
+Computer Science and Engineering student at FINKI, Skopje.
+
+[GitHub](https://github.com/bojanzavojchevski) · [LinkedIn](https://www.linkedin.com/in/bojan-zavojchevski/)
